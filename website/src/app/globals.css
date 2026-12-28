@@ -6,10 +6,10 @@
   --font-mono: var(--font-jetbrains-mono);
   --color-accent: #e8ff47;
   --color-accent-dim: rgba(232, 255, 71, 0.12);
-  --color-bg: #0a0a0f;
-  --color-surface: #111118;
-  --color-surface-2: #18181f;
-  --color-text-muted: #8888a0;
+  --color-bg: #050604;
+  --color-surface: #0c0e08;
+  --color-surface-2: #12150c;
+  --color-text-muted: #a6ab9e;
   --color-border-bright: rgba(255, 255, 255, 0.12);
 
   --spacing-150: 37.5rem;
@@ -21,7 +21,7 @@
 }
 
 :root {
-  --background: #0a0a0f;
+  --background: #090a08;
   --foreground: #f0f0f5;
   --accent: #e8ff47;
   --border: rgba(255, 255, 255, 0.07);
@@ -29,11 +29,28 @@
 
 @layer base {
   body {
-    background: #0a0a0f;
+    background: var(--background);
     color: #f0f0f5;
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
-    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -48,10 +65,129 @@
   }
 
   .glass {
-    background: rgba(10, 10, 15, 0.7);
-    backdrop-filter: blur(20px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background:
+      radial-gradient(ellipse at 8% 0%, rgba(208, 243, 137, 0.065), transparent 68%),
+      radial-gradient(ellipse at 100% 100%, rgba(147, 174, 76, 0.045), transparent 72%),
+      linear-gradient(155deg, rgba(23, 27, 17, 0.82), rgba(8, 10, 6, 0.88) 70%);
+    backdrop-filter: blur(4px) saturate(110%);
+    -webkit-backdrop-filter: blur(4px) saturate(110%);
+    border: 1px solid rgba(220, 242, 186, 0.15);
+    box-shadow: inset 0 1px 0 rgba(242, 255, 216, 0.14), inset 0 -1px 0 rgba(178, 205, 122, 0.06), 0 12px 32px rgba(0, 0, 0, 0.32);
   }
+}
+
+/* Shared by the home page and playground. */
+.site-atmosphere {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 5% 12%, rgba(174, 205, 56, 0.055), transparent 65%),
+    radial-gradient(ellipse at 96% 75%, rgba(107, 139, 27, 0.04), transparent 70%),
+    radial-gradient(ellipse at 48% 48%, rgba(70, 83, 29, 0.025), transparent 75%),
+    #050604;
+}
+
+.site-content {
+  position: relative;
+  z-index: 1;
+}
+
+.water-cursor,
+.water-cursor canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.water-cursor {
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.65;
+}
+
+.site-header-surface.glass,
+.site-footer-surface {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(181, 210, 105, 0.09), transparent 65%),
+    linear-gradient(160deg, rgba(24, 28, 18, 0.99), rgba(10, 12, 8, 0.99));
+  border: 1px solid rgba(220, 242, 186, 0.17);
+  box-shadow: inset 0 1px 0 rgba(242, 255, 216, 0.12), 0 10px 30px rgba(0, 0, 0, 0.26);
+}
+
+.site-footer-surface {
+  border-width: 1px 0 0;
+}
+
+.code-surface {
+  background: #050604;
+  border: 1px solid rgba(177, 205, 119, 0.22);
+  box-shadow: inset 0 1px 0 rgba(231, 255, 183, 0.06), inset 0 0 18px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.site-content :is(h1, h2, h3) {
+  text-shadow: 0 1px 0 rgba(236, 255, 201, 0.12), 0 2px 1px rgba(0, 0, 0, 0.5), 0 5px 14px rgba(0, 0, 0, 0.28);
+}
+
+.site-content :is(a, button, summary) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: rgba(232, 255, 71, 0.16);
+  transition: color 180ms ease, background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease, filter 180ms ease, transform 220ms ease;
+}
+
+.site-content :is(button, summary):disabled {
+  cursor: not-allowed;
+}
+
+.site-content button:not(:disabled) {
+  background-image: linear-gradient(165deg, rgba(241, 255, 203, 0.055), transparent 65%);
+  box-shadow: inset 0 1px 0 rgba(240, 255, 208, 0.08);
+}
+
+.site-content button:not(:disabled):not([aria-pressed="true"]) {
+  background-color: rgba(16, 19, 11, 0.78);
+}
+
+.site-content :is(a.btn-primary, a.btn-secondary, a.bg-accent) {
+  background: linear-gradient(155deg, rgba(34, 41, 21, 0.82), rgba(16, 20, 10, 0.88) 72%);
+  color: var(--accent);
+  border: 1px solid rgba(220, 255, 100, 0.3);
+  box-shadow: inset 0 1px 0 rgba(240, 255, 208, 0.13), 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.site-content :is(button.btn-primary, button.bg-accent) {
+  background-color: rgba(23, 29, 14, 0.8);
+  background-image: linear-gradient(155deg, rgba(40, 48, 24, 0.85), rgba(16, 20, 10, 0.88) 72%);
+  color: var(--accent);
+  border: 1px solid rgba(220, 255, 100, 0.3);
+}
+
+.site-content :is(a, button, summary):not(:disabled):hover {
+  filter: brightness(1.16);
+}
+
+.site-content .glass:not(.site-header-surface):hover {
+  border-color: rgba(220, 242, 186, 0.28);
+}
+
+.site-content :is(input, select, textarea):focus-visible {
+  border-color: var(--accent);
+}
+
+.site-content :is(button, a, summary):not(:disabled):active {
+  scale: 0.98;
+}
+
+.site-content :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-cursor { display: none; }
 }
 
 @keyframes fadeInUp {

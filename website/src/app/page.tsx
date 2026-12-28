@@ -11,8 +11,6 @@ import Footer from "@/components/Footer";
 export default function Home() {
   return (
     <main className="relative min-h-screen">
-      <div className="noise-overlay" />
-      
       <Header />
       <Hero />
       

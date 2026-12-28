@@ -1,6 +1,6 @@
 {
   "name": "upload-smith",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Upload Smith is an Express.js file upload middleware built on top of Multer that supports AWS S3, Azure Blob Storage, Google Cloud Storage (GCS), Cloudinary, FTP, and SFTP.",
   "type": "module",
   "main": "./dist/cjs/index.js",
@@ -55,7 +55,9 @@
     "express": "^5.2.1",
     "multer": "^2.0.2",
     "sharp": "^0.34.5",
-    "ssh2": "^1.17.0"
+    "ssh2": "^1.17.0",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.0.0"
   },
   "keywords": [
     "express file upload",
@@ -76,15 +78,14 @@
     "upload-smith"
   ],
   "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/multer": "^2.0.0",
     "@types/node": "^25.0.3",
     "rimraf": "^6.1.2",
     "typescript": "^5.7.3"
   },
   "files": [
     "dist",
-    "README.md",
+    "Readme.md",
+    "Changelog.md",
     "LICENSE"
   ]
 }

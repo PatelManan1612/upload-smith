@@ -26,13 +26,13 @@ Upload Smith provides a single config-driven interface that handles all of the a
 
 - 🎯 **Simple Configuration** - One config object for all upload settings
 - ☁️ **Cloud Storage** - Upload to AWS S3, Azure Blob, GCS, Cloudinary, **FTP**, or **SFTP**
-- 💾 **Flexible Storage** - Cloud only, local only, or both with `keepLocalCopy`
-- 📥 **URL Download Support** - Download and process files from URLs
-- 🔒 **Domain Control** - Whitelist/blacklist domains for URL uploads
+- 💾 **Flexible Storage** - Local only, cloud upload with local temp cleanup, or both with `keepLocalCopy`
+- 📥 **URL Download Support** - Download and process files from URLs to local disk
+- 🔒 **Domain Control** - Whitelist/blacklist domains for URL downloads
 - 📁 **Smart Folder Organization** - Organize by extension or custom categories
 - 🔐 **Extension Validation** - Whitelist allowed file types
 - 📏 **Per-Extension Size Limits** - Different size limits for different file types
-- 🖼️ **Automatic Image Compression** - Compress images on upload with quality control
+- 🖼️ **Automatic Image Compression** - Re-encode supported images in their original format with quality control
 - 🧹 **Automatic Cleanup** - Delete files on errors (local and cloud)
 - 🔄 **Partial Uploads** - Save valid files even when some fail validation
 - 📝 **Custom Filenames** - Full control over file naming
@@ -94,9 +94,8 @@ const uploader = createUploader({
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    publicUrl: true,
     uploadPath: "uploads",
-    keepLocalCopy: false, // Default - no local copy
+    keepLocalCopy: false, // Default - local temp file is deleted after upload
   },
 });
 
@@ -190,7 +189,7 @@ const uploader = createUploader({
 
 ### 2. Cloud Only
 
-Files uploaded directly to cloud storage. No local disk usage.
+Files are temporarily saved to disk, uploaded to cloud storage, and then deleted locally.
 
 ```javascript
 const uploader = createUploader({
@@ -239,30 +238,32 @@ const uploader = createUploader({
 
 ```javascript
 cloudStorage: {
-  enabled: true,                    // Enable cloud storage
-  provider: 'aws' | 'azure' | 'gcs' | 'cloudinary' | 'sftp' | 'ftp', 
-  aws: { /* AWS config */ },
+  enabled: true,                     // Enable cloud storage
+  provider: 'aws' | 'azure' | 'gcs' | 'cloudinary' | 'sftp' | 'ftp',
+  aws: { /* AWS config (required when provider is 'aws') */ },
   azure: { /* Azure config */ },
   gcs: { /* GCS config */ },
   cloudinary: { /* Cloudinary config */ },
   sftp: { /* SFTP config */ },
   ftp: { /* FTP config */ },
-  publicUrl?: boolean,              // Generate and return public URL (default: true)
-  uploadPath?: string,              // Cloud folder/prefix path (overrides folderConfig)
-  useCdn?: boolean,                 // Use CDN URL if available
-  metadata?: Record<string, string>, // Custom metadata tags
-  keepLocalCopy?: boolean,          // Keep local copy after cloud upload (default: false)
-  cleanupOnError?: boolean          // Auto-delete on failure (default: true)
+  uploadPath?: string,               // Cloud folder/prefix path (overrides folderConfig)
+  useCdn?: boolean,                  // Include cdnUrl when provider supports a CDN domain
+  metadata?: Record<string, string>, // Merged into result.cloudMetadata (not sent to providers)
+  keepLocalCopy?: boolean            // Keep local copy after cloud upload (default: false)
 }
 ```
+
+> **Note:** Provider settings go under the provider name (`aws`, `azure`, `gcs`, `cloudinary`, `sftp`, `ftp`), not under `cloudStorage.config`. The legacy options `publicAccess`, `folder`, `cdnUrl`, `cleanupOnError`, and `publicUrl` on `cloudStorage` are not used; use `uploadPath`, the provider's own settings, and the top-level `cleanupOnError`. `directUpload` and `publicUrl` exist in the TypeScript interface but are not implemented.
 
 ### `keepLocalCopy` Behavior
 
 | `keepLocalCopy`   | Local Disk | Cloud Storage | Use Case                  |
 | ----------------- | ---------- | ------------- | ------------------------- |
-| `false` (default) | ❌ No      | ✅ Yes        | Production, scalable apps |
+| `false` (default) | ❌ Temp file deleted after upload | ✅ Yes | Production, scalable apps |
 | `true`            | ✅ Yes     | ✅ Yes        | Backup, migration, hybrid |
 | Not configured    | ✅ Yes     | ❌ No         | Development, simple apps  |
+
+> Cloud uploads still use Multer's disk storage for a temporary file before sending it to the provider.
 
 ---
 
@@ -283,7 +284,6 @@ const uploader = createUploader({
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    publicUrl: true,
     uploadPath: "uploads/images",
     keepLocalCopy: false, // Cloud only
   },
@@ -318,7 +318,6 @@ const uploader = createUploader({
       // Optional: use connection string instead
       // connectionString: process.env.AZURE_STORAGE_CONNECTION_STRING,
     },
-    publicUrl: true,
     uploadPath: "documents",
     keepLocalCopy: false,
   },
@@ -356,7 +355,6 @@ const uploader = createUploader({
       //   private_key: process.env.GCS_PRIVATE_KEY,
       // },
     },
-    publicUrl: true,
     uploadPath: "uploads",
     keepLocalCopy: false,
   },
@@ -440,7 +438,7 @@ const uploader = createUploader({
 ### Authentication Options
 
 - **Password**: Simple username/password authentication.
-- **Private Key**: Provide a `privateKey` string (content of your `.pem` or `id_rsa` file).
+- **Private Key**: Provide `privateKey` as the path to your `.pem` or `id_rsa` file (read with `fs.readFileSync`).
 - **Passphrase**: Optional passphrase if your private key is encrypted.
 
 ---
@@ -478,10 +476,15 @@ const uploader = createUploader({
 
 ## URL Upload Feature
 
-Download files from URLs with optional cloud storage:
+Download files from URLs to local disk. `downloadFromUrl` validates the URL/domain/extension, enforces `sizeConfig` and `urlUpload.maxSizeMB`, and applies `compressImage`/`imageQuality`.
+
+> **Note:** URL downloads ignore `cloudStorage` (`keepLocalCopy`, `uploadPath`, providers) and never return `cloudUrl`, `publicUrl`, or `cloudPath`. Filenames extracted from URL paths are sanitized literally (percent escapes such as `%20` become `_20`).
 
 ```javascript
+import express from "express";
 import { createUploader, downloadFromUrl } from "upload-smith";
+
+app.use(express.json());
 
 const uploader = createUploader({
   fieldName: "file",
@@ -489,19 +492,7 @@ const uploader = createUploader({
   compressImage: true,
   imageQuality: 80,
   folderConfig: {
-    basePath: "uploads", // For local or keepLocalCopy
-  },
-  cloudStorage: {
-    enabled: true,
-    provider: "aws",
-    aws: {
-      region: process.env.AWS_REGION,
-      bucket: process.env.AWS_BUCKET,
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    },
-    uploadPath: "url-imports",
-    keepLocalCopy: false, // Cloud only
+    basePath: "uploads",
   },
   urlUpload: {
     enabled: true,
@@ -510,19 +501,20 @@ const uploader = createUploader({
   },
 });
 
-app.post("/import-from-url", async (req, res) => {
+app.post("/import-from-url", async (req, res, next) => {
   try {
     const result = await downloadFromUrl(req.body.url, uploader.config);
     res.json({
       success: true,
-      cloudUrl: result.cloudUrl,
-      publicUrl: result.publicUrl,
+      filename: result.filename,
+      path: result.path,
+      size: result.size,
+      mimetype: result.mimetype,
+      originalUrl: result.originalUrl,
+      finalUrl: result.finalUrl,
     });
   } catch (error) {
-    res.status(error.status || 500).json({
-      error: error.message,
-      code: error.code,
-    });
+    next(error);
   }
 });
 ```
@@ -621,15 +613,10 @@ const uploader = createUploader({
       docx: 15, // 15MB for Word docs
     },
   },
-  cloudStorage: {
-    enabled: true,
-    provider: "aws",
-    config: {
-      /* ... */
-    },
-  },
 });
 ```
+
+Fractional MB values are supported. Limits are enforced in whole bytes.
 
 ---
 
@@ -656,7 +643,7 @@ const uploader = createUploader({
 });
 ```
 
-**Note:** Compression works for both regular uploads AND URL downloads. Only actual image files (jpg, jpeg, png, webp, gif, tiff) are compressed.
+**Note:** Compression works for regular uploads and URL downloads. It preserves the image format for `jpg`, `jpeg`, `png`, `webp`, `gif`, and `tiff` files. The resulting filename ends in `-compressed.<original-ext>`, and the reported file size reflects the output.
 
 ---
 
@@ -712,7 +699,7 @@ const uploader = createUploader({
 });
 ```
 
-**Note:** `folderConfig` is used for local storage or when `keepLocalCopy: true`. For cloud storage path, use `cloudStorage.folder`.
+**Note:** `folderConfig` is used for local storage or when `keepLocalCopy: true`, and `byCategory` requires `extensionMap`. For the cloud path prefix, use `cloudStorage.uploadPath`.
 
 ---
 
@@ -727,17 +714,10 @@ const uploader = createUploader({
     const ext = path.extname(file.originalname);
     return `user-${userId}-${timestamp}${ext}`;
   },
-  cloudStorage: {
-    enabled: true,
-    provider: "aws",
-    config: {
-      /* ... */
-    },
-  },
 });
 ```
 
-**Note:** `req.body` is not available in the `filename` function. Use `req.headers`, `req.query`, or authentication middleware instead.
+**Note:** During the `filename` callback, `req.body` is an empty null-prototype object (not form fields). Use `req.headers`, `req.query`, or authentication middleware instead.
 
 ---
 
@@ -755,9 +735,14 @@ const uploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
-      /* ... */
+    aws: {
+      region: process.env.AWS_REGION,
+      bucket: process.env.AWS_BUCKET,
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
+    uploadPath: "uploads",
+    keepLocalCopy: false,
   },
 });
 
@@ -785,17 +770,11 @@ const uploader = createUploader({
   partialUpload: true, // Enable partial uploads
   sizeConfig: {
     enabled: true,
+    defaultMB: 5,
     perExtensionMB: {
       jpg: 5,
       png: 5,
       pdf: 10,
-    },
-  },
-  cloudStorage: {
-    enabled: true,
-    provider: "aws",
-    config: {
-      /* ... */
     },
   },
 });
@@ -825,89 +804,29 @@ app.post("/upload", uploader.multiple(), (req, res) => {
 ## 🎯 Complete Configuration Options
 
 ```typescript
-const uploader = createUploader({
-  // ==================== REQUIRED ====================
+createUploader({
   fieldName: string,
-
-  // ==================== CLOUD STORAGE (OPTIONAL) ====================
-  cloudStorage?: {
-    enabled: true,
-    provider: 'aws' | 'azure' | 'gcs' | 'cloudinary',
-
-    // AWS S3 Config
-    config: {
-      region: string,
-      bucket: string,
-      accessKeyId: string,
-      secretAccessKey: string,
-    },
-
-    // Azure Blob Config
-    config: {
-      accountName: string,
-      accountKey: string,
-      containerName: string,
-      // Or: connectionString: string,
-    },
-
-    // GCS Config
-    config: {
-      projectId: string,
-      bucketName: string,
-      keyFilename: string,
-      // Or: credentials: {...},
-    },
-
-    // Cloudinary Config
-    config: {
-      cloudName: string,
-      apiKey: string,
-      apiSecret: string,
-    },
-
-    // SFTP Config
-    config: {
-      host: string,
-      port?: number,
-      username: string,
-      password?: string,
-      privateKey?: string,
-      passphrase?: string,
-      remotePath: string,
-    },
-
-    // FTP Config
-    config: {
-      host: string,
-      port?: number,
-      username: string,
-      password: string,
-      remotePath: string,
-      secure?: boolean,
-      passive?: boolean,
-    },
-
-    publicAccess?: boolean,         // Make files public (default: false)
-    folder?: string,                // Cloud folder path
-    cdnUrl?: string,                // Custom CDN URL
-    metadata?: Record<string, string>, // Custom metadata
-    keepLocalCopy?: boolean,        // Keep local copy (default: false)
-    cleanupOnError?: boolean,       // Auto-delete on error (default: true)
-  },
-
-  // ==================== FILE VALIDATION ====================
   allowedExtensions?: string[],
-
-  // ==================== SIZE LIMITS ====================
+  multiple?: boolean,
+  maxFiles?: number,
+  requireFile?: boolean,
+  cleanupOnError?: boolean,
+  partialUpload?: boolean,
+  compressImage?: boolean,
+  imageQuality?: number,
+  filename?: (req, file) => string,
   sizeConfig?: {
     enabled?: boolean,
     defaultMB?: number,
-    perExtensionMB?: {
-      [ext: string]: number
-    }
+    perExtensionMB?: Record<string, number>
   },
-
-  // ==================== URL UPLOAD ====================
+  folderConfig?: {
+    basePath?: string,
+    autoCreate?: boolean,
+    byExtension?: boolean,
+    byCategory?: boolean,
+    extensionMap?: Record<string, string>
+  },
   urlUpload?: {
     enabled: boolean,
     maxSizeMB?: number,
@@ -919,34 +838,64 @@ const uploader = createUploader({
     userAgent?: string,
     headers?: Record<string, string>
   },
-
-  // ==================== FILENAME ====================
-  filename?: (req, file) => string,
-
-  // ==================== MULTIPLE FILES ====================
-  multiple?: boolean,
-  maxFiles?: number,
-
-  // ==================== FOLDER ORGANIZATION (LOCAL STORAGE) ====================
-  folderConfig?: {
-    basePath?: string,              // Base directory
-    autoCreate?: boolean,           // Auto-create directories
-    byExtension?: boolean,          // Organize by extension
-    byCategory?: boolean,           // Organize by category
-    extensionMap?: {
-      [ext: string]: string         // Extension to category map
-    }
-  },
-
-  // ==================== ERROR HANDLING ====================
-  cleanupOnError?: boolean,
-
-  // ==================== PARTIAL UPLOADS ====================
-  partialUpload?: boolean,
-
-  // ==================== IMAGE COMPRESSION ====================
-  compressImage?: boolean,
-  imageQuality?: number, // 1-100
+  cloudStorage?: {
+    enabled: boolean,
+    provider: 'aws' | 'azure' | 'gcs' | 'cloudinary' | 'sftp' | 'ftp',
+    aws?: {
+      region: string,
+      bucket: string,
+      accessKeyId: string,
+      secretAccessKey: string,
+      cdnDomain?: string
+    },
+    azure?: {
+      connectionString?: string,
+      accountName?: string,
+      accountKey?: string,
+      containerName: string,
+      publicAccessLevel?: 'blob' | 'container' | 'none'
+    },
+    gcs?: {
+      projectId: string,
+      bucket: string,
+      keyFilename?: string,
+      credentials?: object,
+      predefinedAcl?: string,
+      apiEndpoint?: string
+    },
+    cloudinary?: {
+      cloud_name: string,
+      api_key: string,
+      api_secret: string,
+      folder?: string,
+      tags?: string[],
+      upload_preset?: string
+    },
+    sftp?: {
+      host: string,
+      port?: number,
+      username: string,
+      password?: string,
+      privateKey?: string,
+      passphrase?: string,
+      remotePath: string,
+      timeout?: number
+    },
+    ftp?: {
+      host: string,
+      port?: number,
+      username: string,
+      password: string,
+      remotePath: string,
+      secure?: boolean,
+      secureOptions?: object,
+      passive?: boolean
+    },
+    uploadPath?: string,
+    useCdn?: boolean,
+    metadata?: Record<string, string>,
+    keepLocalCopy?: boolean
+  }
 });
 ```
 
@@ -1017,39 +966,53 @@ const uploader = createUploader({
 }
 ```
 
+> Cloud fields are added only on successful cloud uploads. `cdnUrl` is populated only for AWS when `aws.cdnDomain` and `useCdn: true` are set. For SFTP/FTP, `publicUrl` and `cdnUrl` are descriptive location strings, not HTTP URLs. `cloudMetadata` combines provider response fields with your `cloudStorage.metadata` object; custom metadata is not sent to the provider.
+
 ---
 
 ## 🚨 Error Types Reference
 
+These are the codes and HTTP statuses defined in `UPLOAD_ERRORS` (`src/error.ts`).
+
 ### Cloud Storage Errors
 
-| Error                     | Code                   | Status | When it occurs              |
-| ------------------------- | ---------------------- | ------ | --------------------------- |
-| `CloudUploadError`        | `CLOUD_UPLOAD_ERROR`   | 500    | Cloud upload failed         |
-| `CloudDeleteError`        | `CLOUD_DELETE_ERROR`   | 500    | Cloud deletion failed       |
-| `InvalidCloudConfigError` | `INVALID_CLOUD_CONFIG` | 500    | Invalid cloud configuration |
+| Error                             | Code                            | Status | When it occurs                    |
+| --------------------------------- | ------------------------------- | ------ | --------------------------------- |
+| `CloudStorageConfigError`         | `CLOUD_STORAGE_CONFIG_ERROR`    | 500    | Invalid cloud configuration       |
+| `CloudStorageConnectionError`     | `CLOUD_STORAGE_CONNECTION_ERROR`| 500    | Failed to connect to provider     |
+| `CloudStorageUploadError`         | `CLOUD_STORAGE_UPLOAD_ERROR`    | 500    | Cloud upload or delete failed     |
+| `CloudStoragePermissionError`     | `CLOUD_STORAGE_PERMISSION_ERROR`| 403    | Permission denied by provider     |
+| `CloudStorageNotFoundError`       | `CLOUD_STORAGE_NOT_FOUND`       | 404    | Cloud resource not found          |
+| `CloudSdkNotInstalledError`       | `CLOUD_SDK_NOT_INSTALLED`       | 500    | Required provider SDK is missing  |
 
 ### URL Upload Errors
 
 | Error                   | Code                 | Status | When it occurs                    |
 | ----------------------- | -------------------- | ------ | --------------------------------- |
+| `InvalidUrlError`       | `INVALID_URL`        | 400    | Malformed URL or bad protocol     |
 | `DomainBlockedError`    | `DOMAIN_BLOCKED`     | 403    | Domain is in blocklist            |
 | `DomainNotAllowedError` | `DOMAIN_NOT_ALLOWED` | 403    | Domain not in whitelist           |
-| `InvalidUrlError`       | `INVALID_URL`        | 400    | Malformed URL or invalid protocol |
-| `TooManyRedirectsError` | `TOO_MANY_REDIRECTS` | 502    | Exceeded max redirects            |
+| `SuspiciousFileNameError` | `SUSPICIOUS_FILE_NAME` | 400  | Path traversal or suspicious name |
+| `TooManyRedirectsError` | `TOO_MANY_REDIRECTS` | 400    | Exceeded max redirects            |
 | `UploadTimeoutError`    | `UPLOAD_TIMEOUT`     | 408    | Download timed out                |
-| `HttpError`             | `HTTP_ERROR`         | varies | Non-200 HTTP response             |
-| `NetworkError`          | `NETWORK_ERROR`      | 502    | Network/connection failure        |
+| `HttpError`             | `HTTP_ERROR`         | 400    | Non-200 HTTP response             |
+| `NetworkError`          | `NETWORK_ERROR`      | 500    | Network/connection failure        |
 
 ### Regular Upload Errors
 
 | Error                       | Code                     | Status | When it occurs                |
 | --------------------------- | ------------------------ | ------ | ----------------------------- |
-| `InvalidConfigurationError` | `INVALID_CONFIGURATION`  | 500    | Invalid uploader setup        |
 | `InvalidFileExtensionError` | `INVALID_FILE_EXTENSION` | 400    | File type not allowed         |
 | `FileSizeExceededError`     | `FILE_SIZE_EXCEEDED`     | 413    | File exceeds size limit       |
 | `TooManyFilesError`         | `TOO_MANY_FILES`         | 400    | More than `maxFiles` uploaded |
 | `NoFileUploadedError`       | `NO_FILE_UPLOADED`       | 400    | No file sent in request       |
+| `InvalidFieldNameError`     | `INVALID_FIELD_NAME`     | 400    | Unexpected multipart field    |
+| `CompressionFailedError`    | `COMPRESSION_FAILED`     | 500    | Sharp compression failed      |
+| `FolderCreationFailedError` | `FOLDER_CREATION_FAILED` | 500    | Could not create local folder |
+| `FileWriteFailedError`      | `FILE_WRITE_FAILED`      | 500    | Could not write local file    |
+| `FileDeleteFailedError`     | `FILE_DELETE_FAILED`     | 500    | Could not delete local file   |
+| `InvalidConfigurationError` | `INVALID_CONFIGURATION`  | 500    | Invalid uploader setup        |
+| `MissingFieldNameError`     | `MISSING_FIELD_NAME`     | 500    | `fieldName` not configured    |
 
 All errors include:
 
@@ -1074,20 +1037,19 @@ const profileUploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "cloudinary",
-    config: {
-      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
-      apiKey: process.env.CLOUDINARY_API_KEY,
-      apiSecret: process.env.CLOUDINARY_API_SECRET,
+    cloudinary: {
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+      api_key: process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+      folder: "profile-pictures",
     },
-    folder: "profile-pictures",
-    keepLocalCopy: false, // Cloud only
+    keepLocalCopy: false,
   },
 });
 
 app.post("/profile/upload", profileUploader.single(), (req, res) => {
   res.json({
     profilePicUrl: req.file.publicUrl,
-    cdnUrl: req.file.cdnUrl,
   });
 });
 ```
@@ -1103,6 +1065,7 @@ const documentUploader = createUploader({
   partialUpload: true,
   sizeConfig: {
     enabled: true,
+    defaultMB: 20,
     perExtensionMB: {
       pdf: 25,
       docx: 20,
@@ -1110,20 +1073,20 @@ const documentUploader = createUploader({
     },
   },
   folderConfig: {
-    basePath: "uploads/documents", // For local backup
+    basePath: "uploads/documents",
     byExtension: true,
   },
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
+    aws: {
       region: process.env.AWS_REGION,
       bucket: process.env.AWS_BUCKET,
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    folder: "documents",
-    keepLocalCopy: true, // Keep local backup
+    uploadPath: "documents",
+    keepLocalCopy: true,
     metadata: {
       department: "legal",
     },
@@ -1164,14 +1127,13 @@ const galleryUploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "gcs",
-    config: {
+    gcs: {
       projectId: process.env.GCP_PROJECT_ID,
-      bucketName: process.env.GCS_BUCKET_NAME,
+      bucket: process.env.GCS_BUCKET_NAME,
       keyFilename: "./gcs-credentials.json",
     },
-    publicAccess: true,
-    folder: "gallery",
-    keepLocalCopy: false, // Cloud only
+    uploadPath: "gallery",
+    keepLocalCopy: false,
   },
   urlUpload: {
     enabled: true,
@@ -1180,7 +1142,8 @@ const galleryUploader = createUploader({
   },
 });
 
-// Regular upload
+app.use(express.json());
+
 app.post("/gallery/upload", galleryUploader.multiple(), (req, res) => {
   res.json({
     uploaded: req.files.map((f) => ({
@@ -1190,16 +1153,17 @@ app.post("/gallery/upload", galleryUploader.multiple(), (req, res) => {
   });
 });
 
-// Import from URL
-app.post("/gallery/import", async (req, res) => {
+app.post("/gallery/import", async (req, res, next) => {
   try {
     const result = await downloadFromUrl(req.body.url, galleryUploader.config);
     res.json({
       success: true,
-      url: result.publicUrl,
+      path: result.path,
+      filename: result.filename,
+      size: result.size,
     });
   } catch (error) {
-    res.status(error.status || 500).json({ error: error.message });
+    next(error);
   }
 });
 ```
@@ -1294,45 +1258,42 @@ curl -X POST http://localhost:3000/import \
 
 ```javascript
 app.use((err, req, res, next) => {
-  // Cloud upload errors
-  if (err.code === "CLOUD_UPLOAD_ERROR") {
+  if (err.code === "CLOUD_STORAGE_UPLOAD_ERROR") {
     return res.status(500).json({
       error: "Cloud upload failed",
-      provider: err.info.provider,
+      provider: err.info?.provider,
     });
   }
 
-  // URL upload errors
   if (err.code === "DOMAIN_BLOCKED") {
     return res.status(403).json({
       error: "Domain is blocked",
-      domain: err.info.domain,
+      domain: err.info?.domain,
     });
   }
 
   if (err.code === "DOMAIN_NOT_ALLOWED") {
     return res.status(403).json({
       error: "Domain not allowed",
-      allowedDomains: err.info.allowedDomains,
+      allowedDomains: err.info?.allowedDomains,
     });
   }
 
-  // File validation errors
   if (err.code === "FILE_SIZE_EXCEEDED") {
     return res.status(413).json({
       error: "File too large",
-      maxSize: err.info.maxSizeMB + "MB",
+      maxSizeMB: err.info?.maxSizeMB,
     });
   }
 
   if (err.code === "INVALID_FILE_EXTENSION") {
     return res.status(400).json({
       error: "Invalid file type",
-      allowed: err.info.allowedExtensions,
+      allowed: err.info?.allowedExtensions,
     });
   }
 
-  res.status(500).json({ error: "Upload failed" });
+  res.status(err.status || 500).json({ error: err.message || "Upload failed", code: err.code });
 });
 ```
 
@@ -1342,14 +1303,13 @@ app.use((err, req, res, next) => {
 
 Files are automatically deleted when `cleanupOnError: true` (default) in these scenarios:
 
-1. **Multer validation errors** (invalid extension, file too large)
-2. **Custom validation errors** (size limits, domain restrictions)
-3. **Controller errors** (when response status ≥ 400)
-4. **Cloud upload failures** (both cloud and local files cleaned)
+1. **Multer validation errors** (invalid extension, file size limit)
+2. **Custom validation errors** (per-extension size limits, domain restrictions)
+3. **Controller errors** (when the controller explicitly sets a 4xx status via `res.status(4xx)`)
+4. **Cloud upload failures** (already-uploaded cloud files and local files cleaned)
 
 ```javascript
 app.post("/upload", uploader.single(), (req, res) => {
-  // If this returns error status, files are auto-deleted
   if (!processFile(req.file)) {
     return res.status(400).json({ error: "Processing failed" });
   }
@@ -1360,9 +1320,10 @@ app.post("/upload", uploader.single(), (req, res) => {
 
 **Cleanup behavior:**
 
-- `keepLocalCopy: false` → Only cloud file deleted on error
-- `keepLocalCopy: true` → Both cloud and local files deleted on error
-- No cloud storage → Only local file deleted on error
+- `keepLocalCopy: false` → Local temp file and any uploaded cloud files are deleted on error
+- `keepLocalCopy: true` → Both cloud and local files are deleted on error
+- No cloud storage → Only local files are deleted on error
+- `cleanupOnError: false` (top-level) disables automatic cleanup
 
 ---
 
@@ -1376,37 +1337,28 @@ Creates an uploader instance.
 
 - `single()` - Middleware for single file upload
 - `multiple()` - Middleware for multiple file uploads
-- `config` - The resolved configuration object
-- `cloudStorage` - Cloud storage service instance (if enabled)
+- `config` - The configuration object passed to `createUploader` (pass to `downloadFromUrl`)
+- `cloudStorage` - Cloud storage service instance (`null` when disabled)
 
 ### `downloadFromUrl(url: string, config: UploadConfig)`
 
-Downloads a file from URL with validation and processing.
+Downloads a file from a URL to local disk with validation and processing. Ignores `cloudStorage`.
 
 **Parameters:**
 
 - `url` - The URL to download from
-- `config` - The uploader configuration object
+- `config` - The uploader configuration object (`uploader.config`)
 
 **Returns:** `Promise<UrlDownloadResult>`
 
 ```typescript
 interface UrlDownloadResult {
   filename: string;
+  path: string;
   size: number;
   mimetype: string;
   originalUrl: string;
   finalUrl: string;
-
-  // If keepLocalCopy: true or no cloud storage
-  path?: string;
-
-  // If cloud storage enabled
-  cloudUrl?: string;
-  publicUrl?: string;
-  cloudPath?: string;
-  cloudProvider?: string;
-  cloudMetadata?: any;
 }
 ```
 

@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, Coffee, Terminal } from "lucide-react";
+import { FileText, Coffee, Terminal } from "lucide-react";
 import Link from "next/link";
 
 export default function CTA() {

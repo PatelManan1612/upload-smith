@@ -1,3 +1,4 @@
+/// <reference types="multer" preserve="true" />
 import { Request } from "express";
 
 export interface FolderConfig {

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Syne, DM_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import SiteAtmosphere from "@/components/SiteAtmosphere";
+import WaterCursor from "@/components/WaterCursor";
+import ReloadHome from "@/components/ReloadHome";
 
 const syne = Syne({
   subsets: ["latin"],
@@ -70,8 +73,11 @@ export default function RootLayout({
       <body
         className={`${syne.variable} ${dmSans.variable} ${jetbrainsMono.variable} font-sans antialiased`}
       >
+        <ReloadHome />
+        <SiteAtmosphere />
         <div className="noise-overlay" />
-        {children}
+        <div className="site-content">{children}</div>
+        <WaterCursor />
       </body>
     </html>
   );

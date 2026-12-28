@@ -19,12 +19,12 @@ export default function Compare() {
           use raw Multer?
         </h2>
         <p className="text-text-muted max-w-xl font-light text-lg">
-          Multer is great — Upload Smith just removes the 200 lines you'd write around it.
+          Multer is great — Upload Smith just removes the 200 lines you&apos;d write around it.
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-3xl border border-white/5 bg-surface shadow-[0_50px_100px_rgba(0,0,0,0.5)]">
-        <table className="w-full text-left border-collapse">
+      <div className="glass overflow-x-auto rounded-3xl shadow-[0_50px_100px_rgba(0,0,0,0.5)]">
+        <table className="w-full min-w-[32rem] text-left border-collapse">
           <thead>
             <tr className="bg-white/3">
               <th className="p-6 text-sm font-bold text-white tracking-tight">Capability</th>

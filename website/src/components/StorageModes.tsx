@@ -10,7 +10,7 @@ export default function StorageModes() {
     { 
       emoji: "☁️", 
       title: "Cloud Only", 
-      desc: "Files go straight to cloud. No disk usage. Ideal for production and serverless deployments.",
+      desc: "Files are uploaded to cloud and the local temporary file is deleted. Ideal for production deployments.",
       code: "keepLocalCopy: false",
       border: "border-accent",
       badge: "RECOMMENDED"
@@ -40,7 +40,7 @@ export default function StorageModes() {
         {modes.map((mode, i) => (
           <div 
             key={i} 
-            className={`relative bg-surface p-10 rounded-2xl border ${mode.border} transition-all duration-300 hover:-translate-y-1.25 hover:shadow-2xl shadow-black group flex flex-col`}
+            className={`glass relative p-10 rounded-2xl border ${mode.border} transition-all duration-300 hover:-translate-y-1.25 hover:shadow-2xl shadow-black group flex flex-col`}
           >
             {mode.badge && (
               <div className="absolute -top-px left-8 bg-accent text-black font-mono text-[10px] font-black px-4 py-1.5 rounded-b-xl tracking-widest shadow-[0_5px_15px_rgba(232,255,71,0.2)]">

@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 This project follows **Semantic Versioning (SemVer)**.
 
+## [2.1.1]
+
+### Fixed
+
+- Preserve the original image format during compression, including GIF and TIFF, and report the compressed file size and MIME type.
+- Correct compressed-file MIME reporting for URL imports.
+- Handle fractional global size limits consistently at the byte boundary.
+- Include Express and Multer type declarations as package dependencies for TypeScript consumers.
+
+### Documentation
+
+- Align usage examples with the exported API and clarify local versus cloud behavior.
+- Include this changelog in the npm package.
+
+> **Documentation corrections for the current v2.1.0 API:** Provider settings go under `cloudStorage.aws` / `.azure` / `.gcs` / `.cloudinary` / `.sftp` / `.ftp` (not `cloudStorage.config`). Use `cloudStorage.uploadPath` (not `folder`), top-level `cleanupOnError`, and `uploader.single()` / `uploader.multiple()` / `downloadFromUrl()` (not `upload.array()` / `upload.urlUpload()`). `downloadFromUrl` saves to local disk and ignores `cloudStorage`. Cloud uploads still use a local temporary file. Error codes and statuses are listed in `Readme.md` and `src/error.ts`.
+
 ---
 
 ## [2.1.0] – 🔐 Minor Release: FTP & SFTP Storage Support
@@ -27,15 +43,15 @@ Upload files directly to traditional FTP servers or secure SFTP servers with ful
 cloudStorage: {
   enabled: true,
   provider: 'sftp',
-  config: {
+  sftp: {
     host: string,
-    port?: number,          // Default: 22
+    port?: number,
     username: string,
     password?: string,
-    privateKey?: string,    // Support for RSA/PEM keys
-    passphrase?: string,    // For encrypted keys
-    remotePath: string,     // Remote directory path
-    timeout?: number,       // Default: 30000ms
+    privateKey?: string,
+    passphrase?: string,
+    remotePath: string,
+    timeout?: number
   }
 }
 ```
@@ -46,22 +62,23 @@ cloudStorage: {
 cloudStorage: {
   enabled: true,
   provider: 'ftp',
-  config: {
+  ftp: {
     host: string,
-    port?: number,          // Default: 21
+    port?: number,
     username: string,
     password: string,
     remotePath: string,
-    secure?: boolean,       // Enable FTPS (TLS)
-    passive?: boolean,      // Default: true
+    secure?: boolean,
+    passive?: boolean,
+    secureOptions?: object
   }
 }
 ```
 
 ### 🛠️ Technical Improvements
 
-- Seamless integration with existing `createUploader` and `downloadFromUrl` flows.
-- Automated folder creation on remote servers (v1.0.x style logic for FTP/SFTP).
+- Seamless integration with existing `createUploader` cloud upload and cleanup flows (`downloadFromUrl` remains local-only).
+- Automated folder creation on remote servers for FTP/SFTP.
 - Robust error handling for connection timeouts and authentication failures.
 - Full support for `keepLocalCopy` and `cleanupOnError` with FTP/SFTP.
 
@@ -88,42 +105,41 @@ Upload files directly to cloud storage providers with optional local copy:
 
 ```typescript
 cloudStorage: {
-  enabled: true,                     // Enable cloud storage upload
-  provider: 'aws' | 'azure' | 'gcs' | 'cloudinary',
-  config: {
-    // Provider-specific configuration
-  },
-  publicAccess?: boolean,            // Make files publicly accessible
-  cdnUrl?: string,                   // Custom CDN URL
-  folder?: string,                   // Cloud folder/prefix path
-  metadata?: Record<string, string>, // Custom metadata tags
-  keepLocalCopy?: boolean,           // Keep local copy after cloud upload (default: false)
-  cleanupOnError?: boolean           // Auto-delete on upload failure (default: true)
+  enabled: true,
+  provider: 'aws' | 'azure' | 'gcs' | 'cloudinary' | 'sftp' | 'ftp',
+  aws?: { /* AWS config */ },
+  azure?: { /* Azure config */ },
+  gcs?: { /* GCS config */ },
+  cloudinary?: { /* Cloudinary config */ },
+  sftp?: { /* SFTP config */ },
+  ftp?: { /* FTP config */ },
+  uploadPath?: string,               // Cloud folder/prefix path
+  useCdn?: boolean,                  // Include cdnUrl when available
+  metadata?: Record<string, string>, // Merged into result.cloudMetadata
+  keepLocalCopy?: boolean            // Keep local copy after cloud upload (default: false)
 }
 ```
 
 #### 💾 Local Copy Behavior
 
-By default, when cloud storage is enabled, files are **only** stored in the cloud:
+By default, when cloud storage is enabled, a local temporary file is used for upload and then deleted (no persistent local copy):
 
 - `keepLocalCopy: false` (default) - Files uploaded to cloud only, no local copy
 - `keepLocalCopy: true` - Files uploaded to cloud AND saved locally
 
 ```typescript
-// Cloud only (default)
 cloudStorage: {
   enabled: true,
   provider: 'aws',
-  config: { /* ... */ },
-  // keepLocalCopy: false (default - no local copy)
+  aws: { /* AWS config */ },
+  keepLocalCopy: false
 }
 
-// Cloud + Local copy
 cloudStorage: {
   enabled: true,
   provider: 'aws',
-  config: { /* ... */ },
-  keepLocalCopy: true, // Keep local copy as well
+  aws: { /* AWS config */ },
+  keepLocalCopy: true
 }
 ```
 
@@ -136,15 +152,14 @@ const uploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
+    aws: {
       region: "us-east-1",
       bucket: "my-bucket",
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    publicAccess: true,
-    folder: "uploads/images",
-    keepLocalCopy: false, // No local copy (default)
+    uploadPath: "uploads/images",
+    keepLocalCopy: false,
   },
 });
 ```
@@ -155,14 +170,13 @@ const uploader = createUploader({
 cloudStorage: {
   enabled: true,
   provider: 'azure',
-  config: {
+  azure: {
     accountName: 'mystorageaccount',
     accountKey: process.env.AZURE_STORAGE_KEY,
     containerName: 'uploads',
   },
-  publicAccess: true,
-  folder: 'images',
-  keepLocalCopy: true, // Keep local copy as well
+  uploadPath: 'images',
+  keepLocalCopy: true,
 }
 ```
 
@@ -172,13 +186,12 @@ cloudStorage: {
 cloudStorage: {
   enabled: true,
   provider: 'gcs',
-  config: {
+  gcs: {
     projectId: 'my-project',
-    bucketName: 'my-bucket',
+    bucket: 'my-bucket',
     keyFilename: './gcs-credentials.json',
   },
-  publicAccess: true,
-  folder: 'uploads/images',
+  uploadPath: 'uploads/images',
 }
 ```
 
@@ -188,12 +201,12 @@ cloudStorage: {
 cloudStorage: {
   enabled: true,
   provider: 'cloudinary',
-  config: {
-    cloudName: 'my-cloud',
-    apiKey: process.env.CLOUDINARY_API_KEY,
-    apiSecret: process.env.CLOUDINARY_API_SECRET,
+  cloudinary: {
+    cloud_name: 'my-cloud',
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+    folder: 'uploads/images',
   },
-  folder: 'uploads/images',
 }
 ```
 
@@ -270,21 +283,19 @@ const uploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
+    aws: {
       region: process.env.AWS_REGION,
       bucket: process.env.AWS_BUCKET,
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    publicAccess: true,
-    folder: "avatars",
-    // keepLocalCopy: false (default - no local storage)
+    uploadPath: "avatars",
+    keepLocalCopy: false,
   },
 });
 
 app.post("/upload-avatar", uploader.single(), (req, res) => {
   res.json({
-    // Cloud URLs only
     cloudUrl: req.file.cloudUrl,
     publicUrl: req.file.publicUrl,
   });
@@ -298,16 +309,14 @@ const uploader = createUploader({
   fieldName: "documents",
   allowedExtensions: ["pdf", "docx"],
   folderConfig: {
-    basePath: "uploads/documents", // Used when keepLocalCopy: true
+    basePath: "uploads/documents",
   },
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
-      /* ... */
-    },
-    folder: "documents",
-    keepLocalCopy: true, // Keep local copy as well
+    aws: { /* ... */ },
+    uploadPath: "documents",
+    keepLocalCopy: true,
   },
 });
 
@@ -345,10 +354,10 @@ app.post("/upload", uploader.single(), (req, res) => {
 
 ### 🛠️ Technical Improvements
 
-- Direct streaming to cloud storage for memory efficiency
-- Optional local copy with `keepLocalCopy` flag
+- Local temporary file upload to cloud storage
+- Optional persistent local copy with `keepLocalCopy` flag
 - Provider-specific error handling
-- Automatic retry logic for failed cloud uploads
+- SDK-level retries only; no package-level retry logic
 - Unified interface across all cloud providers
 - Efficient cleanup of both cloud and local files on errors
 
@@ -667,10 +676,8 @@ Your existing code will continue to work without modifications. The cloud storag
      cloudStorage: {
        enabled: true,
        provider: "aws",
-       config: {
-         /* ... */
-       },
-       // keepLocalCopy: false (default - cloud only)
+       aws: { /* ... */ },
+       keepLocalCopy: false,
      },
    });
    ```
@@ -679,14 +686,12 @@ Your existing code will continue to work without modifications. The cloud storag
    ```typescript
    const uploader = createUploader({
      fieldName: "file",
-     folderConfig: { basePath: "uploads" }, // For local copy
+     folderConfig: { basePath: "uploads" },
      cloudStorage: {
        enabled: true,
        provider: "aws",
-       config: {
-         /* ... */
-       },
-       keepLocalCopy: true, // Saves to both cloud and local
+       aws: { /* ... */ },
+       keepLocalCopy: true,
      },
    });
    ```
@@ -709,15 +714,14 @@ const uploader = createUploader({
   cloudStorage: {
     enabled: true,
     provider: "aws",
-    config: {
+    aws: {
       region: process.env.AWS_REGION,
       bucket: process.env.AWS_BUCKET,
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    folder: "uploads",
-    publicAccess: true,
-    keepLocalCopy: false, // true to keep local copy
+    uploadPath: "uploads",
+    keepLocalCopy: false,
   },
 });
 ```
