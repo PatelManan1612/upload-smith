@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import * as api from "../../../../../dist/cjs/index.js";
+import express from "express";
 
 import { buildConfig } from "./config.mjs";
 export { buildConfig } from "./config.mjs";
@@ -19,23 +19,6 @@ const SAMPLES = {
   csv: ["sample.csv", "text/csv"],
   json: ["sample.json", "application/json"],
 };
-
-function findRoot() {
-  const candidates = [process.cwd(), path.resolve(process.cwd(), "..")];
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "dist", "cjs", "index.js"))) {
-      return dir;
-    }
-  }
-  return candidates[0];
-}
-
-async function loadDependencies() {
-  const root = findRoot();
-  const require = createRequire(pathToFileURL(path.join(root, "package.json")));
-  const api = require(path.join(root, "dist", "cjs", "index.js"));
-  return { api, express: require("express") };
-}
 
 function startFileServer(payload, filename) {
   return new Promise((resolve) => {
@@ -106,7 +89,6 @@ function sanitize(value, tempDir) {
 
 export async function runCase(input = {}) {
   const config = buildConfig(input);
-  const { api, express } = await loadDependencies();
 
   if (config.cloudStorage) {
     let validation;
