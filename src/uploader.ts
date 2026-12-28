@@ -90,7 +90,7 @@ export function createUploader(config: UploadConfig) {
         sizeConfig?.enabled && sizeConfig?.perExtensionMB
           ? undefined // Don't set global limit when using per-extension
           : sizeConfig?.defaultMB
-            ? sizeConfig.defaultMB * 1024 * 1024
+            ? Math.floor(sizeConfig.defaultMB * 1024 * 1024) + 1
             : undefined,
     },
   });

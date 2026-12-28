@@ -7,7 +7,10 @@ const EXAMPLES = {
   aws: {
     title: "AWS S3 Implementation",
     icon: <Cloud className="w-4 h-4 text-orange-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, type CloudStorageFile } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "file",
@@ -16,45 +19,59 @@ const upload = createUploader({
     enabled: true,
     provider: "aws",
     aws: {
-      region: process.env.AWS_REGION,
-      bucket: process.env.AWS_BUCKET,
-      accessKeyId: process.env.AWS_KEY,
-      secretAccessKey: process.env.AWS_SECRET
+      region: process.env.AWS_REGION!,
+      bucket: process.env.AWS_BUCKET!,
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!
     },
     keepLocalCopy: false
   }
 });
 
 app.post("/upload", upload.single(), (req, res) => {
-  res.json({ url: req.file.publicUrl });
-});`
+  const file = req.file as CloudStorageFile;
+  res.json({ cloudUrl: file.cloudUrl, publicUrl: file.publicUrl });
+});
+
+app.listen(3000);`
   },
   azure: {
     title: "Azure Blob Storage",
     icon: <Cloud className="w-4 h-4 text-blue-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, type CloudStorageFile } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "assets",
+  multiple: true,
   cloudStorage: {
     enabled: true,
     provider: "azure",
     azure: {
-      connectionString: process.env.AZURE_CONN_STRING,
+      connectionString: process.env.AZURE_STORAGE_CONNECTION_STRING!,
       containerName: "uploads",
       publicAccessLevel: "blob"
-    }
+    },
+    keepLocalCopy: false
   }
 });
 
-app.post("/azure-upload", upload.array("assets", 5), (req, res) => {
-  res.json({ files: req.files.map(f => f.publicUrl) });
-});`
+app.post("/azure-upload", upload.multiple(), (req, res) => {
+  const files = req.files as CloudStorageFile[];
+  res.json({ files: files.map(f => f.cloudUrl) });
+});
+
+app.listen(3000);`
   },
   gcs: {
     title: "Google Cloud (GCS)",
     icon: <Cloud className="w-4 h-4 text-blue-500" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, type CloudStorageFile } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "image",
@@ -62,18 +79,30 @@ const upload = createUploader({
     enabled: true,
     provider: "gcs",
     gcs: {
-      projectId: process.env.GCP_PROJECT,
+      projectId: process.env.GCP_PROJECT_ID!,
       keyFilename: "./service-account.json",
       bucket: "my-bucket",
       predefinedAcl: "publicRead"
-    }
+    },
+    uploadPath: "uploads",
+    keepLocalCopy: false
   }
-});`
+});
+
+app.post("/gcs-upload", upload.single(), (req, res) => {
+  const file = req.file as CloudStorageFile;
+  res.json({ cloudUrl: file.cloudUrl });
+});
+
+app.listen(3000);`
   },
   cloudinary: {
     title: "Cloudinary (Images/Video)",
     icon: <Zap className="w-4 h-4 text-indigo-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, type CloudStorageFile } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "media",
@@ -81,56 +110,97 @@ const upload = createUploader({
     enabled: true,
     provider: "cloudinary",
     cloudinary: {
-      cloud_name: process.env.CLOUDINARY_NAME,
-      api_key: process.env.CLOUDINARY_KEY,
-      api_secret: process.env.CLOUDINARY_SECRET,
+      cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
+      api_key: process.env.CLOUDINARY_API_KEY!,
+      api_secret: process.env.CLOUDINARY_API_SECRET!,
       folder: "user_uploads"
-    }
+    },
+    keepLocalCopy: false
   }
-});`
+});
+
+app.post("/cloudinary-upload", upload.single(), (req, res) => {
+  const file = req.file as CloudStorageFile;
+  res.json({ cloudUrl: file.cloudUrl });
+});
+
+app.listen(3000);`
   },
   ftp: {
     title: "FTP / SFTP Server",
     icon: <HardDrive className="w-4 h-4 text-green-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, type CloudStorageFile } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "doc",
   cloudStorage: {
     enabled: true,
-    provider: "sftp", // or "ftp"
+    provider: "sftp",
     sftp: {
-      host: "ftp.example.com",
+      host: "sftp.example.com",
       username: "admin",
       password: "secure-password",
       remotePath: "/uploads/data"
-    }
+    },
+    keepLocalCopy: false
   }
-});`
+});
+
+app.post("/sftp-upload", upload.single(), (req, res) => {
+  const file = req.file as CloudStorageFile;
+  res.json({ cloudPath: file.cloudPath, cloudProvider: file.cloudProvider });
+});
+
+app.listen(3000);`
   },
   local: {
     title: "Local Disk Only",
     icon: <HardDrive className="w-4 h-4 text-slate-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader } from "upload-smith";
+
+const app = express();
 
 const upload = createUploader({
   fieldName: "file",
   folderConfig: {
     basePath: "storage/raw",
-    byExtension: true, // Auto-sort into subfolders
-    byCategory: true   // Auto-sort by type (images, docs)
+    byExtension: true,
+    byCategory: true,
+    extensionMap: {
+      jpg: "images",
+      png: "images",
+      pdf: "documents"
+    }
   },
   compressImage: true,
   imageQuality: 80
-});`
+});
+
+app.post("/upload", upload.single(), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "File required" });
+  res.json({ path: req.file.path, filename: req.file.filename });
+});
+
+app.listen(3000);`
   },
   url: {
     title: "URL Direct Import",
     icon: <Globe className="w-4 h-4 text-pink-400" />,
-    code: `import { createUploader } from "upload-smith";
+    code: `import express from "express";
+import { createUploader, downloadFromUrl } from "upload-smith";
+
+const app = express();
+
+app.use(express.json());
 
 const upload = createUploader({
-  fieldName: "image",
+  fieldName: "file",
+  allowedExtensions: ["jpg", "png"],
+  folderConfig: { basePath: "storage/imports" },
   urlUpload: {
     enabled: true,
     maxSizeMB: 100,
@@ -139,10 +209,16 @@ const upload = createUploader({
   }
 });
 
-// Use it to download from a URL query param
-app.post("/import", upload.urlUpload(), (req, res) => {
-  res.json({ url: req.file.publicUrl });
-});`
+app.post("/import", async (req, res, next) => {
+  try {
+    const result = await downloadFromUrl(req.body.url, upload.config);
+    res.json({ path: result.path, filename: result.filename, size: result.size });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.listen(3000);`
   }
 };
 
@@ -151,19 +227,22 @@ export default function DynamicCodeBlock() {
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(EXAMPLES[selected].code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(EXAMPLES[selected].code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (
-    <div className="relative group lg:scale-110">
-      <div className="absolute inset-0 bg-accent/20 blur-[120px] rounded-full group-hover:bg-accent/30 transition-all duration-700" />
+    <div className="relative min-w-0">
       
-      <div className="relative bg-[#0d0d12] rounded-4xl border border-white/10 overflow-hidden shadow-[0_50px_100px_-20px_rgba(0,0,0,0.8)]">
+      <div className="code-surface relative rounded-4xl overflow-hidden">
         {/* Code Header with Dropdown */}
-        <div className="flex items-center justify-between px-6 py-4 bg-white/4 border-b border-white/5">
+        <div className="flex items-center justify-between px-6 py-4 bg-[#11140c] border-b border-white/10">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full bg-[#ff5f56]" />
             <div className="w-3 h-3 rounded-full bg-[#ffbd2e]" />
@@ -173,6 +252,7 @@ export default function DynamicCodeBlock() {
           <div className="relative">
             <button 
               onClick={() => setIsOpen(!isOpen)}
+              aria-expanded={isOpen}
               className="flex items-center gap-3 px-4 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] font-mono text-white hover:bg-white/10 transition-all active:scale-95"
             >
               <div className="flex items-center gap-2">
@@ -203,6 +283,7 @@ export default function DynamicCodeBlock() {
           
           <button 
             onClick={copyToClipboard}
+            aria-label={copied ? "Copied" : "Copy example code"}
             className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-text-muted hover:text-white transition-all active:scale-90"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-accent" /> : <Copy className="w-3.5 h-3.5" />}
@@ -210,7 +291,7 @@ export default function DynamicCodeBlock() {
         </div>
 
         {/* Code Body */}
-        <div className="p-8 font-mono text-[13px] leading-[1.8] overflow-y-auto whitespace-pre selection:bg-accent selection:text-black h-100 custom-scrollbar">
+        <div className="overflow-auto whitespace-pre p-4 font-mono text-[13px] leading-[1.8] selection:bg-accent selection:text-black sm:p-8 h-100 custom-scrollbar">
           {EXAMPLES[selected].code.split('\n').map((line, i) => (
             <div key={i} className="flex gap-6 group/line">
               <span className="w-6 text-white/10 text-right select-none group-hover/line:text-accent/30 transition-colors">{i + 1}</span>
@@ -227,7 +308,9 @@ export default function DynamicCodeBlock() {
                {EXAMPLES[selected].title}
              </span>
           </div>
-          <Code2 className="w-4 h-4 text-white/10" />
+          <span className="flex items-center gap-2 text-[10px] text-text-muted">
+            TypeScript <Code2 className="w-4 h-4 text-white/30" />
+          </span>
         </div>
       </div>
     </div>

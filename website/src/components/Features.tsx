@@ -22,13 +22,13 @@ export default function Features() {
     },
     { 
       title: "Image Compression", 
-      desc: "Built-in Sharp integration compresses JPEG, PNG, WebP on the fly before uploading to cloud or disk.",
+      desc: "Built-in Sharp integration re-encodes supported images in their original format before uploading to cloud or disk.",
       icon: <Zap className="w-6 h-6 text-yellow-500" />,
       bg: "hover:bg-yellow-500/[0.03]"
     },
     { 
       title: "URL Import", 
-      desc: "Download and process files directly from URLs. Supports domain whitelisting and blacklisting for security.",
+      desc: "Download and process files from URLs into local storage. Supports domain whitelisting and blacklisting for security.",
       icon: <ExternalLink className="w-6 h-6 text-blue-500" />,
       bg: "hover:bg-blue-500/[0.03]"
     },
@@ -45,18 +45,18 @@ export default function Features() {
       <div className="text-center mb-20">
         <span className="font-mono text-md text-accent font-bold uppercase tracking-[0.3em] mb-4 block">Core Features</span>
         <h2 className="font-display text-[clamp(2rem,6vw,4rem)] font-black tracking-[-0.03em] mb-6 decoration-accent/5">
-          Everything you need.<br/>Nothing you don't.
+          Everything you need.<br/>Nothing you don&apos;t.
         </h2>
         <p className="text-text-muted max-w-xl mx-auto font-light text-lg">
           Stop patching together five libraries. Upload Smith gives you a production-ready upload pipeline in minutes.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-white/5 rounded-4xl border border-white/5 overflow-hidden shadow-2xl">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {features.map((feat, i) => (
           <div 
             key={i}
-            className={`bg-bg p-12 transition-all duration-500 ${feat.bg} flex flex-col items-start gap-6 border-transparent hover:border-white/5`}
+            className={`glass p-6 transition-all duration-500 sm:p-8 lg:p-12 ${feat.bg} flex flex-col items-start gap-6 rounded-3xl`}
           >
             <div className="w-12 h-12 rounded-2xl bg-white/3 border border-white/5 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform">
               {feat.icon}

@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "predev": "npm --prefix .. run build:cjs",
+    "prebuild": "npm --prefix .. run build:cjs"
   },
   "dependencies": {
     "framer-motion": "^12.38.0",

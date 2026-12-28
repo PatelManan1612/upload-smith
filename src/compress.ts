@@ -46,24 +46,31 @@ export async function compressImage(file: Express.Multer.File, quality = 80) {
 
   try {
     const ext = path.extname(file.filename).replace(".", "").toLowerCase();
-    const compressedPath = file.path.replace(
-      path.extname(file.path),
-      `-compressed.${ext}`
+    const formats: Record<string, keyof sharp.FormatEnum> = {
+      jpg: "jpeg", jpeg: "jpeg", png: "png", webp: "webp",
+      gif: "gif", tiff: "tiff", tif: "tiff",
+    };
+    const format = formats[ext];
+    if (!format) return;
+    const compressedPath = path.join(
+      path.dirname(file.path),
+      `${path.parse(file.path).name}-compressed.${ext}`,
     );
 
-    // Determine output format
-    let format: keyof sharp.FormatEnum = "jpeg";
-    if (ext === "png") format = "png";
-    else if (ext === "webp") format = "webp";
-    else if (ext === "jpg" || ext === "jpeg") format = "jpeg";
-
-    await sharp(file.path).toFormat(format, { quality }).toFile(compressedPath);
-
-    // Replace original with compressed
-    fs.unlinkSync(file.path);
-
+    // Reading first releases the original file before replacement on Windows.
+    const input = await fs.promises.readFile(file.path);
+    const result = await sharp(input).toFormat(format, { quality }).toBuffer();
+    await fs.promises.writeFile(compressedPath, result);
+    try {
+      await fs.promises.unlink(file.path);
+    } catch (error) {
+      await fs.promises.unlink(compressedPath).catch(() => {});
+      throw error;
+    }
     file.path = compressedPath;
     file.filename = path.basename(compressedPath);
+    file.size = result.length;
+    file.mimetype = `image/${format}`;
   } catch (error) {
     // If compression fails, keep the original file
     console.error(`Failed to compress image ${file.originalname}:`, error);

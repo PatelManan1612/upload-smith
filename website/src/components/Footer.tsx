@@ -3,13 +3,13 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="py-20 px-6 border-t border-white/5 mt-20 bg-black/20">
+    <footer className="site-footer-surface py-20 px-6 mt-20">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start justify-between gap-12 text-text-muted">
         <div className="flex flex-col items-center md:items-start gap-4">
           <div className="font-display font-black text-2xl text-white tracking-tighter">
             upload-smith{" "}
             <span className="text-accent decoration-accent/20 decoration-4">
-              v-2.1.0
+              v-2.1.1
             </span>
           </div>
           <p className="text-[11px] font-mono opacity-50 uppercase tracking-[0.2em]">

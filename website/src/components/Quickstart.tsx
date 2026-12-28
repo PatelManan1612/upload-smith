@@ -11,7 +11,7 @@ export default function Quickstart() {
   ];
 
   return (
-    <section id="quickstart" className="py-25 px-6 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
+    <section id="quickstart" className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-6 py-16 lg:grid-cols-2 lg:gap-12 lg:py-25">
       <div className="animate-fade-in-left">
         <span className="font-mono text-md text-accent font-bold uppercase tracking-[0.3em] mb-4 block">Implementation</span>
         <h2 className="font-display text-[clamp(2.5rem,5vw,3.5rem)] font-black tracking-[-0.03em] mb-8 leading-tight">
@@ -37,7 +37,7 @@ export default function Quickstart() {
         </Link>
       </div>
 
-      <div className="relative group lg:scale-110">
+      <div className="relative min-w-0">
         <DynamicCodeBlock />
       </div>
     </section>

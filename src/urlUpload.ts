@@ -309,7 +309,7 @@ export async function downloadFromUrl(
                 filename: fileForCompression.filename,
                 path: fileForCompression.path,
                 size: finalSize,
-                mimetype: actualMimetype,
+                mimetype: fileForCompression.mimetype,
                 originalUrl: urlString,
                 finalUrl,
               });

@@ -17,14 +17,14 @@ export default function Providers() {
           One package.<br/>Every cloud.
         </h2>
         <p className="text-text-muted max-w-md mx-auto font-light text-lg mb-12">
-          Switch providers by changing a single string. Your application code stays identical.
+          Switch providers by changing the provider name and its config block. Your route code stays identical.
         </p>
 
         <div className="flex flex-wrap justify-center gap-4">
           {providers.map((p, i) => (
             <div 
               key={i}
-              className="px-6 py-3 rounded-full bg-surface border border-white/5 flex items-center gap-3 hover:border-accent/30 transition-all hover:-translate-y-0.5 cursor-default shadow-lg"
+              className="glass px-6 py-3 rounded-full flex items-center gap-3 hover:border-accent/30 transition-all hover:-translate-y-0.5 cursor-default shadow-lg"
             >
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
               <span className="text-sm font-display font-bold text-text-muted hover:text-white transition-colors">
